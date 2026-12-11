@@ -5,8 +5,10 @@ from django.test import TestCase
 from django.utils import timezone
 from django.contrib.auth.models import User
 from django.db import IntegrityError, transaction
+
 from rest_framework.test import APITestCase
 from rest_framework import status
+
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from events.models import Event
@@ -14,6 +16,7 @@ from events.models import Event
 
 class EventModelTest(TestCase):
 
+    # Test 1: Create event with valid details
     def test_create_event_with_valid_details(self):
         event = Event.objects.create(
             event_code="EVT001",
@@ -30,6 +33,7 @@ class EventModelTest(TestCase):
         self.assertEqual(event.available_seats, 100)
         self.assertEqual(float(event.ticket_price), 500.0)
 
+    # Test 2: Duplicate event code is not allowed
     def test_duplicate_event_code_not_allowed(self):
         Event.objects.create(
             event_code="EVT001",
@@ -80,6 +84,17 @@ class EventAPITest(APITestCase):
             "ticket_price": "500.00",
             "available_seats": 100
         }
+
+    def create_event(self):
+        return Event.objects.create(
+            event_code="EVT100",
+            name="Python Conference",
+            venue="Hyderabad",
+            category="conference",
+            date_time=timezone.now() + timedelta(days=10),
+            ticket_price=500,
+            available_seats=100
+        )
 
     # Test 3: Admin can create an event
     def test_admin_can_create_event(self):
@@ -138,7 +153,7 @@ class EventAPITest(APITestCase):
             response.status_code,
             status.HTTP_200_OK
         )
-    
+
     # Test 6: Search events by name
     def test_search_events_by_name(self):
         Event.objects.create(
@@ -171,7 +186,7 @@ class EventAPITest(APITestCase):
             response.data[0]["name"],
             "Python Workshop"
         )
-    
+
     # Test 7: Filter events by category
     def test_filter_events_by_category(self):
         Event.objects.create(
@@ -203,4 +218,136 @@ class EventAPITest(APITestCase):
         self.assertEqual(
             response.data[0]["category"],
             "conference"
+        )
+
+    # Test 8: Admin can update an event
+    def test_admin_can_update_event(self):
+        event = self.create_event()
+
+        token = RefreshToken.for_user(self.admin).access_token
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {token}"
+        )
+
+        response = self.client.patch(
+            f"/api/events/{event.id}/",
+            {"name": "Updated Python Conference"},
+            format="json"
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        event.refresh_from_db()
+        self.assertEqual(event.name, "Updated Python Conference")
+
+    # Test 9: Normal user cannot update an event
+    def test_normal_user_cannot_update_event(self):
+        event = self.create_event()
+
+        token = RefreshToken.for_user(
+            self.normal_user
+        ).access_token
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {token}"
+        )
+
+        response = self.client.patch(
+            f"/api/events/{event.id}/",
+            {"name": "Unauthorized Update"},
+            format="json"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN
+        )
+
+    # Test 10: Admin can delete an event
+    def test_admin_can_delete_event(self):
+        event = self.create_event()
+
+        token = RefreshToken.for_user(self.admin).access_token
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {token}"
+        )
+
+        response = self.client.delete(
+            f"/api/events/{event.id}/"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_204_NO_CONTENT
+        )
+
+        self.assertFalse(
+            Event.objects.filter(id=event.id).exists()
+        )
+
+    # Test 11: Normal user cannot delete an event
+    def test_normal_user_cannot_delete_event(self):
+        event = self.create_event()
+
+        token = RefreshToken.for_user(
+            self.normal_user
+        ).access_token
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {token}"
+        )
+
+        response = self.client.delete(
+            f"/api/events/{event.id}/"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN
+        )
+
+    # Test 12: Admin can add seats
+    def test_admin_can_add_seats(self):
+        event = self.create_event()
+
+        token = RefreshToken.for_user(self.admin).access_token
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {token}"
+        )
+
+        response = self.client.post(
+            f"/api/events/{event.id}/add-seats/",
+            {"seats": 50},
+            format="json"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_200_OK
+        )
+
+        event.refresh_from_db()
+        self.assertEqual(event.available_seats, 150)
+
+    # Test 13: Normal user cannot add seats
+    def test_normal_user_cannot_add_seats(self):
+        event = self.create_event()
+
+        token = RefreshToken.for_user(
+            self.normal_user
+        ).access_token
+
+        self.client.credentials(
+            HTTP_AUTHORIZATION=f"Bearer {token}"
+        )
+
+        response = self.client.post(
+            f"/api/events/{event.id}/add-seats/",
+            {"seats": 50},
+            format="json"
+        )
+
+        self.assertEqual(
+            response.status_code,
+            status.HTTP_403_FORBIDDEN
         )
