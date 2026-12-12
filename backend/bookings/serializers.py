@@ -11,21 +11,46 @@ class BookingSerializer(serializers.ModelSerializer):
 
     ticket_count = serializers.IntegerField(min_value=1)
 
+    event_name = serializers.CharField(
+        source='event.name',
+        read_only=True
+    )
+    event_date_time = serializers.DateTimeField(
+        source='event.date_time',
+        read_only=True
+    )
+    venue = serializers.CharField(
+        source='event.venue',
+        read_only=True
+    )
+    total_amount = serializers.SerializerMethodField()
+
     class Meta:
         model = Booking
         fields = [
             'id',
             'event',
+            'event_name',
+            'event_date_time',
+            'venue',
             'ticket_count',
             'price_at_booking',
+            'total_amount',
             'booking_datetime',
             'status'
         ]
         read_only_fields = [
             'price_at_booking',
             'booking_datetime',
-            'status'
+            'status',
+            'event_name',
+            'event_date_time',
+            'venue',
+            'total_amount'
         ]
+
+    def get_total_amount(self, booking):
+        return booking.price_at_booking * booking.ticket_count
 
     def validate_event(self, event):
         if event.date_time <= timezone.now():

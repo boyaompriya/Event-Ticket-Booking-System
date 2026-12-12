@@ -5,31 +5,41 @@ from django.utils import timezone
 
 from rest_framework import generics, status
 from rest_framework.permissions import IsAuthenticated
-from rest_framework.views import APIView
 from rest_framework.response import Response
+from rest_framework.views import APIView
 
 from bookings.models import Booking
 from bookings.serializers import BookingSerializer
 
 
 class BookingListCreateView(generics.ListCreateAPIView):
+    """
+    GET: List bookings belonging to the logged-in user.
+    POST: Create a new booking for the logged-in user.
+    """
+
     serializer_class = BookingSerializer
     permission_classes = [IsAuthenticated]
 
     def get_queryset(self):
         return Booking.objects.filter(
             user=self.request.user
-        ).order_by('-booking_datetime')
+        ).select_related('event').order_by('-booking_datetime')
 
     def perform_create(self, serializer):
         serializer.save(user=self.request.user)
 
 
 class CancelBookingView(APIView):
+    """
+    POST: Cancel a booking and restore the event's available seats.
+    """
+
     permission_classes = [IsAuthenticated]
 
     def post(self, request, pk):
         with transaction.atomic():
+
             booking = get_object_or_404(
                 Booking.objects.select_for_update().select_related('event'),
                 pk=pk,
